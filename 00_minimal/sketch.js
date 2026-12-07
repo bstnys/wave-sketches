@@ -17,6 +17,7 @@ let base, spaceStart = null, holdStart = null;
 let sCur = 0, sVel = 0; // 파도의 진행 상태도 관성을 가진다
 let nSmooth = 0; // 파도마다 바뀌는 물가선 모양도 서서히 바뀌게
 let holdFrom = 0, holdTau = 1500, holdTarget = 0, releaseFrom = 0;
+let skipTrace = false;
 let traces, marks, boats = [];
 
 // 장난감 배: 물 위에선 선(물가)의 움직임에 휩쓸리고, 모래 위에 얹히면 다음 파도를 기다린다
@@ -86,14 +87,24 @@ function surge(u) {
   return 1 - easeInOutSine((u - PUSH) / (1 - PUSH));
 }
 
-// 파도 한 번이 끝나면 가장 멀리 닿은 선을 흔적으로 남기고 다음 파도를 시작
+// 다음 파도를 시작
 function newWave() {
-  traces.noFill(); traces.stroke(255, 28); traces.strokeWeight(1);
-  traces.beginShape();
-  for (let i = 0; i < maxY.length; i++) traces.vertex(i * STEP, maxY[i]);
-  traces.endShape();
-  for (let i = 0; i < maxY.length; i++) maxY[i] = height;
   phase = 0; n++; big = nextBig; nextBig = 1; cycleLen = floor(random(460, 620));
+}
+
+// 파도가 갈 수 있는 제일 위까지 올라간 순간(올라가던 선이 내려가기 시작할 때) 자국을 찍는다
+let rising = false;
+function stampPeak() {
+  // 거의 올라가지 않은 흔들림은 파도로 치지 않는다
+  if (min(...maxY) > base - 40) return;
+  if (skipTrace) { skipTrace = false; }
+  else {
+    traces.noFill(); traces.stroke(255, 28); traces.strokeWeight(1);
+    traces.beginShape();
+    for (let i = 0; i < maxY.length; i++) traces.vertex(i * STEP, maxY[i]);
+    traces.endShape();
+  }
+  for (let i = 0; i < maxY.length; i++) maxY[i] = height;
 }
 
 function lineYAt(x) { return ys[constrain(floor(x / STEP), 0, ys.length - 1)]; }
@@ -167,6 +178,16 @@ function draw() {
   }
   speed /= ys.length;
 
+  // 꼭대기 감지: 선 전체의 평균 속도가 위(-)에서 아래(+)로 바뀌는 순간
+  let meanV = 0;
+  for (let i = 0; i < ys.length; i++) meanV += vs[i];
+  meanV /= ys.length;
+  if (meanV < -0.05) rising = true;
+  else if (rising && meanV > 0.05) {
+    rising = false;
+    stampPeak();
+  }
+
   // 선 아래(물이 덮은 곳)의 그림은 천천히 지워짐
   marks.erase(16, 16); marks.noStroke();
   for (let i = 0; i < ys.length; i++) marks.rect(i * STEP, ys[i], STEP + 1, height - ys[i]);
@@ -225,4 +246,26 @@ function keyReleased() {
     return false;
   }
 }
-function windowResized() { resizeCanvas(windowWidth, windowHeight); init(); }
+// 전체화면 전환 등으로 창 크기가 바뀌어도 파도를 처음부터 다시 시작하지 않고,
+// 지금 상태(선 위치·속도·쌓인 자국·그림)를 새 크기에 맞춰 이어간다
+function windowResized() {
+  let ow = width, oh = height;
+  resizeCanvas(windowWidth, windowHeight);
+  if (ow === width && oh === height) return;
+  let ky = height / oh;
+  base = height * 0.75;
+  let resample = (arr, scale) => {
+    let out = [];
+    for (let x = 0; x <= width + STEP; x += STEP) {
+      let src = constrain(round((x / width) * ow / STEP), 0, arr.length - 1);
+      out.push(arr[src] * scale);
+    }
+    return out;
+  };
+  ys = resample(ys, ky); vs = resample(vs, ky); prevY = resample(prevY, ky);
+  maxY = ys.map(() => height);
+  skipTrace = true;
+  let rescale = (g) => { let ng = createGraphics(width, height); ng.clear(); ng.image(g, 0, 0, width, height); g.remove(); return ng; };
+  traces = rescale(traces);
+  marks = rescale(marks);
+}
