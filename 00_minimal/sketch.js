@@ -7,8 +7,8 @@
 //  · 선 위(마른 곳) 드래그 : 모래에 그리기 → 선이 닿으면 지워짐
 //  · 선 아래(물) 누르기    : 손으로 막기 → 손 주변 선이 밀려남
 //  · 더블클릭              : 점(조개)을 놓기 → 선이 끌고 감
-//  · 마우스 휠             : 밀물 / 썰물
-//  · 스페이스              : 다음 파도를 크게
+//  · 스페이스 누르고 있기  : 파도가 빠진 상태에서 멈춰 힘을 모은다 (물이 조금 더 뒤로 물러남)
+//                            떼는 순간 누른 시간에 비례해 큰 파도가 친다
 //  · B 키                  : 숨 모드 — 누르면 들숨(빠짐), 떼면 날숨(밀려옴)
 //  · 화면에는 파도가 가장 멀리 닿았던 선이 옅게 쌓인다
 //  · 첫 클릭부터 파도 소리 (선이 빨리 움직일수록 크고 밝게)
@@ -16,7 +16,7 @@
 const STEP = 6;
 let ys = [], vs = [], prevY = [], maxY = [];
 let phase = 0, cycleLen = 540, n = 0, big = 1, nextBig = 1;
-let tide = 0, tideTarget = 0, base;
+let base, spaceStart = null, holdPull = 0;
 let traces, marks, shells = [];
 let drawing = false, blocking = false, last;
 let breathMode = false, breathLevel = 0;
@@ -52,12 +52,16 @@ function lineYAt(x) { return ys[constrain(floor(x / STEP), 0, ys.length - 1)]; }
 
 function draw() {
   background(20);
-  tide = lerp(tide, tideTarget, 0.03);
-  let shore = base + tide;
+  let shore = base;
+
+  // 스페이스를 누르고 있으면: 파도가 다 빠진 순간(주기 끝)에서 다음 파도를 붙잡아 둔다
+  let holding = phase >= cycleLen && spaceStart !== null;
+  // 붙잡고 있는 동안 물이 조금씩 더 뒤로 물러나며 힘을 모은다
+  holdPull = lerp(holdPull, holding ? min((millis() - spaceStart) / 1000 * 25, 90) : 0, 0.05);
 
   // 파도 한 번이 끝나면 가장 멀리 닿은 선을 흔적으로 남긴다
-  phase++;
-  if (phase > cycleLen) {
+  if (phase < cycleLen) phase++;
+  else if (!holding) {
     traces.noFill(); traces.stroke(255, 28); traces.strokeWeight(1);
     traces.beginShape();
     for (let i = 0; i < maxY.length; i++) traces.vertex(i * STEP, maxY[i]);
@@ -77,7 +81,7 @@ function draw() {
     let x = i * STEP;
     prevY[i] = ys[i];
     let reach = height * 0.4 * big * (0.6 + noise(i * 0.02, n * 0.7) * 0.6);
-    let target = shore - reach * s;
+    let target = max(shore + holdPull - reach * s, height * 0.04); // 화면 위 끝을 넘지 않게
     if (blocking) {
       let dx = abs(x - mouseX);
       if (dx < 100) target = max(target, lerp(target, mouseY, 0.5 + 0.5 * cos(PI * dx / 100)));
@@ -117,8 +121,14 @@ function draw() {
   if (blocking) { noFill(); stroke(255, 150); circle(mouseX, mouseY, 24); }
 
   noStroke(); fill(255, 90); textSize(11);
-  text((breathMode ? "숨 모드: 누르면 들숨 · 떼면 날숨 (B로 끄기)" : "선 위 드래그: 그리기 · 선 아래 누르기: 막기 · 더블클릭: 점 · 휠: 밀물/썰물 · 스페이스: 큰 파도 · B: 숨 모드")
+  text((breathMode ? "숨 모드: 누르면 들숨 · 떼면 날숨 (B로 끄기)" : "선 위 드래그: 그리기 · 선 아래 누르기: 막기 · 더블클릭: 점 · 스페이스 누르고 있기: 힘 모으기 · B: 숨 모드")
        + (started ? "" : " · 클릭하면 소리"), 16, height - 18);
+
+  if (spaceStart !== null) {
+    let sec = (millis() - spaceStart) / 1000;
+    fill(255, 160); textSize(13);
+    text((holding ? "힘을 모으는 중 " : "파도가 빠지길 기다리는 중 ") + sec.toFixed(1) + "초 → 파도 크기 ×" + chargeToBig(sec).toFixed(2), 16, 28);
+  }
 
   if (started) {
     noiseSrc.amp(constrain(0.04 + speed * 0.3, 0, 0.5), 0.1);
@@ -143,9 +153,17 @@ function mouseDragged() {
 
 function mouseReleased() { drawing = false; blocking = false; }
 function doubleClicked() { shells.push({ x: mouseX, y: mouseY, vy: 0 }); }
-function mouseWheel(e) { tideTarget = constrain(tideTarget + e.delta * 0.3, -height * 0.2, height * 0.15); return false; }
+// 누른 시간(초)에 비례해 파도 크기 증가 (1초당 +0.3배, 최대 2배)
+function chargeToBig(sec) { return 1 + min(sec * 0.3, 1.0); }
 function keyPressed() {
-  if (key === ' ') nextBig = 1.5;
+  if (key === ' ') { if (spaceStart === null) spaceStart = millis(); return false; }
   if (key === 'b' || key === 'B') { breathMode = !breathMode; breathLevel = 0.5; }
+}
+function keyReleased() {
+  if (key === ' ' && spaceStart !== null) {
+    nextBig = chargeToBig((millis() - spaceStart) / 1000);
+    spaceStart = null;
+    return false;
+  }
 }
 function windowResized() { resizeCanvas(windowWidth, windowHeight); init(); }
