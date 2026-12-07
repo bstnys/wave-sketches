@@ -5,6 +5,7 @@
 //
 // 인터랙션 (앞선 스케치들의 기능을 모두 이 선 위로 모았다)
 //  · 선 위(마른 곳) 드래그 : 모래에 그리기 → 선이 닿으면 지워짐
+//  · 더블클릭              : 장난감 배 띄우기 → 파도에 휩쓸려 밀려오고 끌려감, 모래에 얹히기도 함
 //  · 스페이스 누르고 있기  : 파도가 빠지던 힘 그대로 조금 더 물러나며 힘을 모은다
 //                            떼는 순간 누른 시간에 비례해 큰 파도가 친다
 //  · 화면에는 파도가 가장 멀리 닿았던 선이 옅게 쌓인다
@@ -16,7 +17,51 @@ let base, spaceStart = null, holdStart = null;
 let sCur = 0, sVel = 0; // 파도의 진행 상태도 관성을 가진다
 let nSmooth = 0; // 파도마다 바뀌는 물가선 모양도 서서히 바뀌게
 let holdFrom = 0, holdTau = 1500, holdTarget = 0, releaseFrom = 0;
-let traces, marks;
+let traces, marks, boats = [];
+
+// 장난감 배: 물 위에선 선(물가)의 움직임에 휩쓸리고, 모래 위에 얹히면 다음 파도를 기다린다
+class Boat {
+  constructor(x, y) {
+    this.x = x; this.y = y; this.vx = 0; this.vy = 0;
+    this.a = random(TWO_PI); this.va = 0;
+    this.size = random(18, 26);
+  }
+  update() {
+    let i = constrain(floor(this.x / STEP), 0, ys.length - 1);
+    let edge = ys[i], flow = vs[i];
+    let slope = (ys[min(i + 1, ys.length - 1)] - ys[max(i - 1, 0)]) / (2 * STEP);
+    if (this.y > edge - 2) {
+      // 물 위: 물가선에 가까울수록 파도의 움직임을 강하게 받는다
+      let depth = this.y - edge;
+      let k = exp(-depth / 160);
+      this.vy += flow * 0.16 * k;
+      this.vx += -slope * 0.25 * k + (noise(this.x * 0.01, frameCount * 0.01) - 0.5) * 0.12;
+      this.va += flow * 0.004 * k + (noise(this.a, frameCount * 0.02) - 0.5) * 0.004;
+      // 밀려오는 물가선 앞부분에 걸리면 함께 실려 올라감
+      if (flow < -0.5 && depth < 10) this.y = max(this.y, edge + 4), this.vy = min(this.vy, flow * 0.9);
+      this.vx *= 0.94; this.vy *= 0.93; this.va *= 0.94;
+    } else {
+      // 모래 위에 얹힘: 마찰로 금방 멈춘다
+      this.vx *= 0.6; this.vy *= 0.6; this.va *= 0.6;
+    }
+    this.x += this.vx; this.y += this.vy; this.a += this.va;
+    this.x = constrain(this.x, 10, width - 10);
+    this.stranded = this.y < edge - 2;
+  }
+  show() {
+    push(); translate(this.x, this.y); rotate(this.a);
+    let L = this.size;
+    // 위에서 본 종이배: 뾰족한 선체 + 가운데 접힌 선
+    stroke(240); strokeWeight(1.3); fill(20);
+    beginShape();
+    vertex(-L, 0); vertex(-L * 0.45, -L * 0.42); vertex(L * 0.45, -L * 0.42);
+    vertex(L, 0); vertex(L * 0.45, L * 0.42); vertex(-L * 0.45, L * 0.42);
+    endShape(CLOSE);
+    line(-L * 0.45, 0, L * 0.45, 0);
+    line(0, -L * 0.42, 0, L * 0.42);
+    pop();
+  }
+}
 let drawing = false, last;
 
 function setup() {
@@ -130,6 +175,9 @@ function draw() {
   image(traces, 0, 0);
   image(marks, 0, 0);
 
+  for (let b of boats) { b.update(); b.show(); }
+  boats = boats.filter(b => b.y < height + 40);
+
   // 선
   stroke(235); strokeWeight(1.5); noFill();
   beginShape();
@@ -138,7 +186,7 @@ function draw() {
 
 
   noStroke(); fill(255, 90); textSize(11);
-  text("선 위 드래그: 그리기 · 스페이스 누르고 있기: 힘 모으기"
+  text("선 위 드래그: 그리기 · 더블클릭: 장난감 배 띄우기 · 스페이스 누르고 있기: 힘 모으기"
 , 16, height - 18);
 
   if (spaceStart !== null) {
@@ -163,6 +211,10 @@ function mouseDragged() {
 }
 
 function mouseReleased() { drawing = false; }
+function doubleClicked() {
+  boats.push(new Boat(mouseX, mouseY));
+  if (boats.length > 25) boats.shift();
+}
 // 누른 시간(초)에 비례해 파도 크기 증가 (1초당 +0.3배, 최대 2배)
 function chargeToBig(sec) { return 1 + min(sec * 0.3, 1.0); }
 function keyPressed() {
