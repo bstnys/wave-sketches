@@ -185,9 +185,7 @@ function draw() {
   endShape();
 
 
-  noStroke(); fill(255, 90); textSize(11);
-  text("선 위 드래그: 그리기 · 더블클릭: 장난감 배 띄우기 · 스페이스 누르고 있기: 힘 모으기"
-, 16, height - 18);
+  noStroke();
 
   if (spaceStart !== null) {
     let sec = (millis() - spaceStart) / 1000;
