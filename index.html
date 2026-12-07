@@ -18,15 +18,13 @@ iframe{flex:1;border:0;width:100%;border-top:1px solid var(--line);background:#1
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <header><h1>파도 — 코드 스케치</h1><span class="q">밀려오고, 머물고, 끌고 간다.</span></header>
-<nav id="nav"></nav>
 <p class="desc" id="desc"></p>
 <iframe id="view" title="스케치"></iframe>
 <script>{
 const S=[
 ["00_minimal","00 최소한의 표현","선 위 드래그: 그리기 · 더블클릭: 장난감 배 띄우기 · 스페이스 누르고 있기: 힘 모아 큰 파도"]];
-const nav=document.getElementById('nav'),v=document.getElementById('view'),d=document.getElementById('desc');
-function show(i){S.forEach((s,j)=>nav.children[j].setAttribute('aria-pressed',j===i));v.src=S[i][0]+'/index.html';d.textContent=S[i][2];try{history.replaceState(null,'','#s'+i)}catch(e){}}
-S.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s[1];b.onclick=()=>show(i);nav.appendChild(b)});
+const v=document.getElementById('view'),d=document.getElementById('desc');
+function show(i){v.src=S[i][0]+'/index.html';d.textContent=S[i][2];try{history.replaceState(null,'','#s'+i)}catch(e){}}
 const h=parseInt((location.hash||'').replace('#s',''));show(h>=0&&h<S.length?h:0);
 }</script>
 </body></html>
