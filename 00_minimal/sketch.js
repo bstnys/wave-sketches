@@ -7,27 +7,25 @@
 //  · 선 위(마른 곳) 드래그 : 모래에 그리기 → 선이 닿으면 지워짐
 //  · 선 아래(물) 누르기    : 손으로 막기 → 손 주변 선이 밀려남
 //  · 더블클릭              : 점(조개)을 놓기 → 선이 끌고 감
-//  · 스페이스 누르고 있기  : 파도가 빠진 상태에서 멈춰 힘을 모은다 (물이 조금 더 뒤로 물러남)
+//  · 스페이스 누르고 있기  : 파도가 빠지던 힘 그대로 조금 더 물러나며 힘을 모은다
 //                            떼는 순간 누른 시간에 비례해 큰 파도가 친다
 //  · B 키                  : 숨 모드 — 누르면 들숨(빠짐), 떼면 날숨(밀려옴)
 //  · 화면에는 파도가 가장 멀리 닿았던 선이 옅게 쌓인다
-//  · 첫 클릭부터 파도 소리 (선이 빨리 움직일수록 크고 밝게)
 
 const STEP = 6;
 let ys = [], vs = [], prevY = [], maxY = [];
 let phase = 0, cycleLen = 540, n = 0, big = 1, nextBig = 1;
-let base, spaceStart = null, holdPull = 0;
+let base, spaceStart = null, holdStart = null;
+let sCur = 0, sVel = 0; // 파도의 진행 상태도 관성을 가진다
+let nSmooth = 0; // 파도마다 바뀌는 물가선 모양도 서서히 바뀌게
+let holdFrom = 0, holdTau = 1500, holdTarget = 0, releaseFrom = 0;
 let traces, marks, shells = [];
 let drawing = false, blocking = false, last;
 let breathMode = false, breathLevel = 0;
-let started = false, noiseSrc, filt;
 
 function setup() {
   createCanvas(windowWidth, windowHeight);
   init();
-  filt = new p5.LowPass();
-  noiseSrc = new p5.Noise('pink');
-  noiseSrc.disconnect(); noiseSrc.connect(filt); noiseSrc.amp(0);
 }
 
 function init() {
@@ -48,40 +46,81 @@ function surge(u) {
   return 1 - easeInOutSine((u - PUSH) / (1 - PUSH));
 }
 
+// 파도 한 번이 끝나면 가장 멀리 닿은 선을 흔적으로 남기고 다음 파도를 시작
+function newWave() {
+  traces.noFill(); traces.stroke(255, 28); traces.strokeWeight(1);
+  traces.beginShape();
+  for (let i = 0; i < maxY.length; i++) traces.vertex(i * STEP, maxY[i]);
+  traces.endShape();
+  for (let i = 0; i < maxY.length; i++) maxY[i] = height;
+  phase = 0; n++; big = nextBig; nextBig = 1; cycleLen = floor(random(460, 620));
+}
+
 function lineYAt(x) { return ys[constrain(floor(x / STEP), 0, ys.length - 1)]; }
 
 function draw() {
   background(20);
   let shore = base;
 
-  // 스페이스를 누르고 있으면: 파도가 다 빠진 순간(주기 끝)에서 다음 파도를 붙잡아 둔다
-  let holding = phase >= cycleLen && spaceStart !== null;
-  // 붙잡고 있는 동안 물이 조금씩 더 뒤로 물러나며 힘을 모은다
-  holdPull = lerp(holdPull, holding ? min((millis() - spaceStart) / 1000 * 25, 90) : 0, 0.05);
+  // ── 파도의 진행 ──
+  // 스페이스를 누르고 있으면, 파도가 빠지는 후반부(빠지는 속도가 아직 살아 있을 때)부터
+  // '붙잡기'로 넘어간다. 그 순간의 위치와 속도를 그대로 이어받아 지수 곡선으로
+  // 천천히 더 물러나다 멎는다 → 끊김·재가속 없이 한 흐름으로 이어진다.
+  const PUSH = 0.45, HOLD_FROM = PUSH + 0.7 * (1 - PUSH), DEPTH = -0.28;
+  let u = phase / cycleLen;
+  let wantHold = spaceStart !== null && u >= HOLD_FROM && !breathMode;
+  if (wantHold && holdStart === null) {
+    holdStart = millis();
+    holdFrom = surge(u);
+    // 지금 빠지는 속도(단위: s/ms)와 같은 기울기로 시작하도록 시간상수를 맞춘다
+    let r = (u - PUSH) / (1 - PUSH);
+    let slope = 0.5 * PI * sin(PI * r) / ((1 - PUSH) * cycleLen * 1000 / 60);
+    holdTau = constrain((holdFrom - DEPTH) / max(slope, 1e-5), 600, 4000);
+  }
+  let holding = holdStart !== null;
 
-  // 파도 한 번이 끝나면 가장 멀리 닿은 선을 흔적으로 남긴다
-  if (phase < cycleLen) phase++;
-  else if (!holding) {
-    traces.noFill(); traces.stroke(255, 28); traces.strokeWeight(1);
-    traces.beginShape();
-    for (let i = 0; i < maxY.length; i++) traces.vertex(i * STEP, maxY[i]);
-    traces.endShape();
-    for (let i = 0; i < maxY.length; i++) maxY[i] = height;
-    phase = 0; n++; big = nextBig; nextBig = 1; cycleLen = floor(random(460, 620));
+  if (holding && spaceStart === null) {
+    // 손을 뗐다 → 붙잡혀 있던 자리에서 바로 다음 파도가 출발
+    let oldBig = big;
+    holdStart = null; holding = false;
+    newWave();
+    // 파도 크기가 바뀌어도 화면 위 위치는 그대로 이어지도록 깊이를 환산
+    releaseFrom = holdTarget * oldBig / big;
+    sCur *= oldBig / big; sVel *= oldBig / big;
+  } else if (!holding) {
+    if (phase < cycleLen) phase++;
+    else { releaseFrom = 0; newWave(); }
   }
 
   let s;
   if (breathMode) {
     breathLevel = lerp(breathLevel, mouseIsPressed ? 0 : 1, 0.02);
     s = breathLevel;
-  } else s = surge(phase / cycleLen);
+  } else {
+    let sTarget;
+    if (holding) {
+      holdTarget = DEPTH + (holdFrom - DEPTH) * exp(-(millis() - holdStart) / holdTau);
+      sTarget = holdTarget;
+    } else {
+      u = phase / cycleLen;
+      // 붙잡혀 있던 깊이에서 출발할 때도 부드럽게 이어지도록 그 깊이를 밀려오는 동안 서서히 지운다
+      let fade = 1 - easeInOutSine(min(u / PUSH, 1));
+      sTarget = surge(u) + releaseFrom * fade;
+    }
+    // 가벼운 관성으로 마지막 결을 다듬는다
+    sVel += (sTarget - sCur) * 0.08;
+    sVel *= 0.75;
+    sCur += sVel;
+    s = sCur;
+  }
 
+  nSmooth = lerp(nSmooth, n, 0.03);
   let speed = 0;
   for (let i = 0; i < ys.length; i++) {
     let x = i * STEP;
     prevY[i] = ys[i];
-    let reach = height * 0.4 * big * (0.6 + noise(i * 0.02, n * 0.7) * 0.6);
-    let target = max(shore + holdPull - reach * s, height * 0.04); // 화면 위 끝을 넘지 않게
+    let reach = height * 0.4 * big * (0.6 + noise(i * 0.02, nSmooth * 0.7) * 0.6);
+    let target = max(shore - reach * s, height * 0.04); // 화면 위 끝을 넘지 않게
     if (blocking) {
       let dx = abs(x - mouseX);
       if (dx < 100) target = max(target, lerp(target, mouseY, 0.5 + 0.5 * cos(PI * dx / 100)));
@@ -122,7 +161,7 @@ function draw() {
 
   noStroke(); fill(255, 90); textSize(11);
   text((breathMode ? "숨 모드: 누르면 들숨 · 떼면 날숨 (B로 끄기)" : "선 위 드래그: 그리기 · 선 아래 누르기: 막기 · 더블클릭: 점 · 스페이스 누르고 있기: 힘 모으기 · B: 숨 모드")
-       + (started ? "" : " · 클릭하면 소리"), 16, height - 18);
+, 16, height - 18);
 
   if (spaceStart !== null) {
     let sec = (millis() - spaceStart) / 1000;
@@ -130,14 +169,9 @@ function draw() {
     text((holding ? "힘을 모으는 중 " : "파도가 빠지길 기다리는 중 ") + sec.toFixed(1) + "초 → 파도 크기 ×" + chargeToBig(sec).toFixed(2), 16, 28);
   }
 
-  if (started) {
-    noiseSrc.amp(constrain(0.04 + speed * 0.3, 0, 0.5), 0.1);
-    filt.freq(map(constrain(speed, 0, 2), 0, 2, 300, 2400));
-  }
 }
 
 function mousePressed() {
-  if (!started) { userStartAudio(); noiseSrc.start(); started = true; }
   if (breathMode) return;
   last = createVector(mouseX, mouseY);
   if (mouseY > lineYAt(mouseX)) blocking = true; else drawing = true;

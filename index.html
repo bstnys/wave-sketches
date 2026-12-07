@@ -23,7 +23,7 @@ iframe{flex:1;border:0;width:100%;border-top:1px solid var(--line);background:#1
 <iframe id="view" title="스케치"></iframe>
 <script>{
 const S=[
-["00_minimal","00 최소한의 표현","선 위 드래그: 그리기 · 선 아래 누르기: 막기 · 더블클릭: 점 · 스페이스 누르고 있기: 힘 모아 큰 파도 · B: 숨 모드 · 클릭하면 파도 소리"]];
+["00_minimal","00 최소한의 표현","선 위 드래그: 그리기 · 선 아래 누르기: 막기 · 더블클릭: 점 · 스페이스 누르고 있기: 힘 모아 큰 파도 · B: 숨 모드"]];
 const nav=document.getElementById('nav'),v=document.getElementById('view'),d=document.getElementById('desc');
 function show(i){S.forEach((s,j)=>nav.children[j].setAttribute('aria-pressed',j===i));v.src=S[i][0]+'/index.html';d.textContent=S[i][2];try{history.replaceState(null,'','#s'+i)}catch(e){}}
 S.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s[1];b.onclick=()=>show(i);nav.appendChild(b)});
