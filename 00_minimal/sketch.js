@@ -39,10 +39,13 @@ function init() {
   shells = [];
 }
 
+// ease 그래프: 멈추는 구간 없이 밀려오고(45%) 바로 이어서 끌려간다(55%)
+// easeInOutSine을 두 번 이어 붙여, 꼭대기와 바닥에서도 방향만 바뀔 뿐 멈추지 않는다
+function easeInOutSine(t) { return 0.5 - 0.5 * cos(PI * t); }
 function surge(u) {
-  if (u < 0.4) return 0.5 - 0.5 * cos(PI * u / 0.4);
-  if (u < 0.5) return 1;
-  return 1 - (0.5 - 0.5 * cos(PI * (u - 0.5) / 0.5));
+  const PUSH = 0.45;
+  if (u < PUSH) return easeInOutSine(u / PUSH);
+  return 1 - easeInOutSine((u - PUSH) / (1 - PUSH));
 }
 
 function lineYAt(x) { return ys[constrain(floor(x / STEP), 0, ys.length - 1)]; }
