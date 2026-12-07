@@ -7,7 +7,6 @@
 //  · 선 위(마른 곳) 드래그 : 모래에 그리기 → 선이 닿으면 지워짐
 //  · 스페이스 누르고 있기  : 파도가 빠지던 힘 그대로 조금 더 물러나며 힘을 모은다
 //                            떼는 순간 누른 시간에 비례해 큰 파도가 친다
-//  · B 키                  : 숨 모드 — 누르면 들숨(빠짐), 떼면 날숨(밀려옴)
 //  · 화면에는 파도가 가장 멀리 닿았던 선이 옅게 쌓인다
 
 const STEP = 6;
@@ -19,7 +18,6 @@ let nSmooth = 0; // 파도마다 바뀌는 물가선 모양도 서서히 바뀌�
 let holdFrom = 0, holdTau = 1500, holdTarget = 0, releaseFrom = 0;
 let traces, marks;
 let drawing = false, last;
-let breathMode = false, breathLevel = 0;
 
 function setup() {
   createCanvas(windowWidth, windowHeight);
@@ -65,7 +63,7 @@ function draw() {
   // 천천히 더 물러나다 멎는다 → 끊김·재가속 없이 한 흐름으로 이어진다.
   const PUSH = 0.45, HOLD_FROM = PUSH + 0.7 * (1 - PUSH), DEPTH = -0.28;
   let u = phase / cycleLen;
-  let wantHold = spaceStart !== null && u >= HOLD_FROM && !breathMode;
+  let wantHold = spaceStart !== null && u >= HOLD_FROM;
   if (wantHold && holdStart === null) {
     holdStart = millis();
     holdFrom = surge(u);
@@ -90,10 +88,7 @@ function draw() {
   }
 
   let s;
-  if (breathMode) {
-    breathLevel = lerp(breathLevel, mouseIsPressed ? 0 : 1, 0.02);
-    s = breathLevel;
-  } else {
+  {
     let sTarget;
     if (holding) {
       holdTarget = DEPTH + (holdFrom - DEPTH) * exp(-(millis() - holdStart) / holdTau);
@@ -143,7 +138,7 @@ function draw() {
 
 
   noStroke(); fill(255, 90); textSize(11);
-  text((breathMode ? "숨 모드: 누르면 들숨 · 떼면 날숨 (B로 끄기)" : "선 위 드래그: 그리기 · 스페이스 누르고 있기: 힘 모으기 · B: 숨 모드")
+  text("선 위 드래그: 그리기 · 스페이스 누르고 있기: 힘 모으기"
 , 16, height - 18);
 
   if (spaceStart !== null) {
@@ -155,7 +150,6 @@ function draw() {
 }
 
 function mousePressed() {
-  if (breathMode) return;
   last = createVector(mouseX, mouseY);
   if (mouseY < lineYAt(mouseX)) drawing = true;
 }
@@ -173,7 +167,6 @@ function mouseReleased() { drawing = false; }
 function chargeToBig(sec) { return 1 + min(sec * 0.3, 1.0); }
 function keyPressed() {
   if (key === ' ') { if (spaceStart === null) spaceStart = millis(); return false; }
-  if (key === 'b' || key === 'B') { breathMode = !breathMode; breathLevel = 0.5; }
 }
 function keyReleased() {
   if (key === ' ' && spaceStart !== null) {
