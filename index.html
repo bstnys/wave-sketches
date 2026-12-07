@@ -23,10 +23,7 @@ iframe{flex:1;border:0;width:100%;border-top:1px solid var(--line);background:#1
 <iframe id="view" title="스케치"></iframe>
 <script>{
 const S=[
-["00_minimal","00 최소한의 표현","선 하나가 밀려왔다 끌려가요. 누르고 있으면 손이 선을 막아요."],
-["01_beach","01 모래사장","추상→구체. 모래 위 드래그: 그리기 · 물 위 누르기: 막기 · 더블클릭: 조개 · 휠: 밀물/썰물 · 스페이스: 큰 파도"],
-["02_traces","02 닿았던 자리","구체→추상. 파도가 닿은 선만 쌓여요. 마우스 높이: 밀물/썰물 · 클릭: 돌 놓기 · 아무 키: 새 종이"],
-["03_breath","03 파도는 숨이다","다른 주제. 누르고 있으면 들숨(물이 빠짐), 떼면 날숨. 클릭하면 파도 소리가 켜져요."]];
+["00_minimal","00 최소한의 표현","선 하나가 밀려왔다 끌려가요. 누르고 있으면 손이 선을 막아요."]];
 const nav=document.getElementById('nav'),v=document.getElementById('view'),d=document.getElementById('desc');
 function show(i){S.forEach((s,j)=>nav.children[j].setAttribute('aria-pressed',j===i));v.src=S[i][0]+'/index.html';d.textContent=S[i][2];try{history.replaceState(null,'','#s'+i)}catch(e){}}
 S.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s[1];b.onclick=()=>show(i);nav.appendChild(b)});
