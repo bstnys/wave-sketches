@@ -9,6 +9,7 @@
 //  · 스페이스 누르고 있기  : 파도가 빠지던 힘 그대로 조금 더 물러나며 힘을 모은다
 //                            떼는 순간 누른 시간에 비례해 큰 파도가 친다
 //  · 화면에는 파도가 가장 멀리 닿았던 선이 옅게 쌓인다
+//  · 물이 빠지면 모래에 쓸려간 결이 남고, 다음 파도가 덮으면 씻겨 나간다
 
 const STEP = 6;
 let ys = [], vs = [], prevY = [], maxY = [];
@@ -18,7 +19,7 @@ let sCur = 0, sVel = 0; // 파도의 진행 상태도 관성을 가진다
 let nSmooth = 0; // 파도마다 바뀌는 물가선 모양도 서서히 바뀌게
 let holdFrom = 0, holdTau = 1500, holdTarget = 0, releaseFrom = 0;
 let skipTrace = false;
-let traces, marks, boats = [];
+let traces, marks, swept, boats = [];
 
 // 장난감 배: 물 위에선 선(물가)의 움직임에 휩쓸리고, 모래 위에 얹히면 다음 파도를 기다린다
 class Boat {
@@ -76,6 +77,7 @@ function init() {
   for (let x = 0; x <= width + STEP; x += STEP) { ys.push(base); vs.push(0); prevY.push(base); maxY.push(height); }
   traces = createGraphics(width, height); traces.clear();
   marks = createGraphics(width, height); marks.clear();
+  swept = createGraphics(width, height); swept.clear();
 }
 
 // ease 그래프: 멈추는 구간 없이 밀려오고(45%) 바로 이어서 끌려간다(55%)
@@ -193,7 +195,29 @@ function draw() {
   for (let i = 0; i < ys.length; i++) marks.rect(i * STEP, ys[i], STEP + 1, height - ys[i]);
   marks.noErase();
 
+  // 모래가 쓸려간 결: 물이 빠지며 새로 드러난 모래 위에, 물이 끌려 내려간 방향으로 가는 결이 남는다.
+  // 다음 파도가 다시 덮으면 그 결은 천천히 씻겨 나간다.
+  swept.erase(10, 10); swept.noStroke();
+  for (let i = 0; i < ys.length; i++) swept.rect(i * STEP, ys[i] + 3, STEP + 1, height - ys[i]);
+  swept.noErase();
+  // 모래가 마르면서 결이 아주 천천히 옅어진다
+  if (frameCount % 6 === 0) { swept.erase(3, 3); swept.rect(0, 0, width, height); swept.noErase(); }
+  for (let i = 0; i < ys.length; i += 2) {
+    let dy = ys[i] - prevY[i];                       // + 이면 물이 빠지는 중
+    if (dy <= 0.12) continue;
+    // 물줄기가 지나가는 자리: 듬성듬성, 파도마다 다른 곳
+    let n1 = noise(i * 0.37, n * 3.1);
+    if (n1 < 0.6) continue;
+    // 내려가며 구불구불 흐르는 물줄기 (y에 따라 좌우로 흔들림)
+    let xAt = (y) => i * STEP + (noise(i * 0.37 + 40, y * 0.012) - 0.5) * 22;
+    let k = map(n1, 0.6, 1, 0, 1);
+    swept.stroke(255, (6 + k * 18) * min(dy, 2.5));
+    swept.strokeWeight(0.5 + k * 0.9);
+    swept.line(xAt(prevY[i]), prevY[i], xAt(ys[i]), ys[i]);
+  }
+
   image(traces, 0, 0);
+  image(swept, 0, 0);
   image(marks, 0, 0);
 
   for (let b of boats) { b.update(); b.show(); }
@@ -268,4 +292,5 @@ function windowResized() {
   let rescale = (g) => { let ng = createGraphics(width, height); ng.clear(); ng.image(g, 0, 0, width, height); g.remove(); return ng; };
   traces = rescale(traces);
   marks = rescale(marks);
+  swept = rescale(swept);
 }
