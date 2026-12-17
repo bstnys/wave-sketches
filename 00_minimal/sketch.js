@@ -4,8 +4,8 @@
 // 선은 목표 위치를 스프링처럼 따라가서 관성이 있다.
 //
 // 인터랙션 (앞선 스케치들의 기능을 모두 이 선 위로 모았다)
-//  · 선 위(마른 곳) 드래그 : 모래에 그리기 → 파도가 닿으면 바로 지워지고, 닿지 않아도 천천히 사라진다
-//  · 내가 무엇을 해도 바다에는 아무것도 남지 않는다
+//  · 선 위(마른 곳) 드래그 : 모래에 그리기 → 파도가 닿으면 완전히 지워진다
+//  · 파도가 닿은 것은 아무것도 남지 않는다
 //  · 더블클릭              : 장난감 배 띄우기 → 파도에 한 번 닿으면 데려가서 돌아오지 않는다
 //  · 스페이스 누르고 있기  : 파도가 빠지던 힘 그대로 조금 더 물러나며 힘을 모은다
 //                            떼는 순간 누른 시간에 비례해 큰 파도가 친다
@@ -21,7 +21,7 @@ let holdFrom = 0, holdTau = 1500, holdTarget = 0, releaseFrom = 0;
 let skipTrace = false;
 let traces, marks, boats = [];
 
-// 장난감 배: 파도에 한 번 닿으면 바다가 데려가서 돌아오지 않는다. 닿지 않아도 결국 흐려져 사라진다
+// 장난감 배: 파도에 한 번 닿으면 바다가 데려가서 돌아오지 않는다. 닿기 전까지는 모래 위에 그대로 있다
 class Boat {
   constructor(x, y) {
     this.x = x; this.y = y; this.vx = 0; this.vy = 0;
@@ -49,9 +49,8 @@ class Boat {
       this.alpha = constrain(map(depth, 20, 220, 255, 0), 0, 255) * min(this.alpha / 255 + 0.02, 1);
       this.vx *= 0.94; this.vy *= 0.93; this.va *= 0.94;
     } else {
-      // 아직 파도가 닿지 않은 모래 위: 가만히 있지만, 시간이 지나면 저절로 흐려져 사라진다
+      // 아직 파도가 닿지 않은 모래 위: 파도가 올 때까지 그대로 있다
       this.vx *= 0.6; this.vy *= 0.6; this.va *= 0.6;
-      this.alpha -= 0.35;
     }
     this.x += this.vx; this.y += this.vy; this.a += this.va;
     this.x = constrain(this.x, 10, width - 10);
@@ -71,7 +70,7 @@ class Boat {
     pop();
   }
 }
-let drawing = false, last, lastDrawAt = -99999;
+let drawing = false, last;
 
 function setup() {
   createCanvas(windowWidth, windowHeight);
@@ -200,10 +199,6 @@ function draw() {
   marks.erase(255, 255); marks.noStroke();
   for (let i = 0; i < ys.length; i++) marks.rect(i * STEP, ys[i], STEP + 1, height - ys[i]);
   marks.noErase();
-  // 파도가 닿지 않은 곳의 그림도 오래 남지 않는다: 천천히 흐려져 사라진다
-  if (frameCount % 15 === 0) { marks.erase(12, 12); marks.noStroke(); marks.rect(0, 0, width, height); marks.noErase(); }
-  // 마지막으로 그린 지 한참 지나면 희미하게 남은 잔상까지 완전히 비운다
-  if (millis() - lastDrawAt > 25000 && millis() - lastDrawAt < 25100) marks.clear();
 
   image(traces, 0, 0);
   image(marks, 0, 0);
@@ -237,7 +232,6 @@ function mouseDragged() {
   if (drawing) {
     marks.stroke(200); marks.strokeWeight(2);
     marks.line(last.x, last.y, mouseX, mouseY);
-    lastDrawAt = millis();
   }
   if (last) last.set(mouseX, mouseY);
 }
