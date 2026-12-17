@@ -4,8 +4,9 @@
 // 선은 목표 위치를 스프링처럼 따라가서 관성이 있다.
 //
 // 인터랙션 (앞선 스케치들의 기능을 모두 이 선 위로 모았다)
-//  · 선 위(마른 곳) 드래그 : 모래에 그리기 → 선이 닿으면 지워짐
-//  · 더블클릭              : 장난감 배 띄우기 → 파도에 휩쓸려 밀려오고 끌려감, 모래에 얹히기도 함
+//  · 선 위(마른 곳) 드래그 : 모래에 그리기 → 파도가 닿으면 바로 지워지고, 닿지 않아도 천천히 사라진다
+//  · 내가 무엇을 해도 바다에는 아무것도 남지 않는다
+//  · 더블클릭              : 장난감 배 띄우기 → 파도에 한 번 닿으면 데려가서 돌아오지 않는다
 //  · 스페이스 누르고 있기  : 파도가 빠지던 힘 그대로 조금 더 물러나며 힘을 모은다
 //                            떼는 순간 누른 시간에 비례해 큰 파도가 친다
 //  · 화면에는 파도가 가장 멀리 닿았던 선이 옅게 쌓인다
@@ -20,40 +21,47 @@ let holdFrom = 0, holdTau = 1500, holdTarget = 0, releaseFrom = 0;
 let skipTrace = false;
 let traces, marks, boats = [];
 
-// 장난감 배: 물 위에선 선(물가)의 움직임에 휩쓸리고, 모래 위에 얹히면 다음 파도를 기다린다
+// 장난감 배: 파도에 한 번 닿으면 바다가 데려가서 돌아오지 않는다. 닿지 않아도 결국 흐려져 사라진다
 class Boat {
   constructor(x, y) {
     this.x = x; this.y = y; this.vx = 0; this.vy = 0;
     this.a = random(TWO_PI); this.va = 0;
     this.size = random(18, 26);
+    this.taken = false;   // 한 번 파도에 닿으면 바다가 데려간다. 다시 모래에 얹히지 않는다
+    this.alpha = 255;
   }
   update() {
     let i = constrain(floor(this.x / STEP), 0, ys.length - 1);
     let edge = ys[i], flow = vs[i];
     let slope = (ys[min(i + 1, ys.length - 1)] - ys[max(i - 1, 0)]) / (2 * STEP);
-    if (this.y > edge - 2) {
+    if (this.y > edge - 2) this.taken = true;
+    if (this.taken) {
+      // 데려가는 중: 물이 빠질 때마다 조금씩 더 깊이 끌려가고, 깊어질수록 흐려진다
+      this.vy += 0.02;
       // 물 위: 물가선에 가까울수록 파도의 움직임을 강하게 받는다
       let depth = this.y - edge;
       let k = exp(-depth / 160);
       this.vy += flow * 0.16 * k;
       this.vx += -slope * 0.25 * k + (noise(this.x * 0.01, frameCount * 0.01) - 0.5) * 0.12;
       this.va += flow * 0.004 * k + (noise(this.a, frameCount * 0.02) - 0.5) * 0.004;
-      // 밀려오는 물가선 앞부분에 걸리면 함께 실려 올라감
-      if (flow < -0.5 && depth < 10) this.y = max(this.y, edge + 4), this.vy = min(this.vy, flow * 0.9);
+      // 밀려오는 물가선에 실려 올라가도 물가선 밖(모래)으로는 나가지 않는다
+      if (this.y < edge + 4) { this.y = edge + 4; this.vy = max(this.vy, 0); }
+      this.alpha = constrain(map(depth, 20, 220, 255, 0), 0, 255) * min(this.alpha / 255 + 0.02, 1);
       this.vx *= 0.94; this.vy *= 0.93; this.va *= 0.94;
     } else {
-      // 모래 위에 얹힘: 마찰로 금방 멈춘다
+      // 아직 파도가 닿지 않은 모래 위: 가만히 있지만, 시간이 지나면 저절로 흐려져 사라진다
       this.vx *= 0.6; this.vy *= 0.6; this.va *= 0.6;
+      this.alpha -= 0.35;
     }
     this.x += this.vx; this.y += this.vy; this.a += this.va;
     this.x = constrain(this.x, 10, width - 10);
-    this.stranded = this.y < edge - 2;
+    this.gone = this.alpha <= 1 || this.y > height + 40;
   }
   show() {
     push(); translate(this.x, this.y); rotate(this.a);
     let L = this.size;
     // 위에서 본 종이배: 뾰족한 선체 + 가운데 접힌 선
-    stroke(240); strokeWeight(1.3); fill(20);
+    stroke(240, this.alpha); strokeWeight(1.3); fill(20, this.alpha);
     beginShape();
     vertex(-L, 0); vertex(-L * 0.45, -L * 0.42); vertex(L * 0.45, -L * 0.42);
     vertex(L, 0); vertex(L * 0.45, L * 0.42); vertex(-L * 0.45, L * 0.42);
@@ -63,7 +71,7 @@ class Boat {
     pop();
   }
 }
-let drawing = false, last;
+let drawing = false, last, lastDrawAt = -99999;
 
 function setup() {
   createCanvas(windowWidth, windowHeight);
@@ -192,12 +200,16 @@ function draw() {
   marks.erase(255, 255); marks.noStroke();
   for (let i = 0; i < ys.length; i++) marks.rect(i * STEP, ys[i], STEP + 1, height - ys[i]);
   marks.noErase();
+  // 파도가 닿지 않은 곳의 그림도 오래 남지 않는다: 천천히 흐려져 사라진다
+  if (frameCount % 15 === 0) { marks.erase(12, 12); marks.noStroke(); marks.rect(0, 0, width, height); marks.noErase(); }
+  // 마지막으로 그린 지 한참 지나면 희미하게 남은 잔상까지 완전히 비운다
+  if (millis() - lastDrawAt > 25000 && millis() - lastDrawAt < 25100) marks.clear();
 
   image(traces, 0, 0);
   image(marks, 0, 0);
 
   for (let b of boats) { b.update(); b.show(); }
-  boats = boats.filter(b => b.y < height + 40);
+  boats = boats.filter(b => !b.gone);
 
   // 선
   stroke(235); strokeWeight(1.5); noFill();
@@ -225,6 +237,7 @@ function mouseDragged() {
   if (drawing) {
     marks.stroke(200); marks.strokeWeight(2);
     marks.line(last.x, last.y, mouseX, mouseY);
+    lastDrawAt = millis();
   }
   if (last) last.set(mouseX, mouseY);
 }
