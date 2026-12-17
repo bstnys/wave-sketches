@@ -188,8 +188,8 @@ function draw() {
     stampPeak();
   }
 
-  // 선 아래(물이 덮은 곳)의 그림은 천천히 지워짐
-  marks.erase(16, 16); marks.noStroke();
+  // 파도가 지나간 자리(물이 덮은 곳)의 모래 그림은 완전히 지워짐
+  marks.erase(255, 255); marks.noStroke();
   for (let i = 0; i < ys.length; i++) marks.rect(i * STEP, ys[i], STEP + 1, height - ys[i]);
   marks.noErase();
 
